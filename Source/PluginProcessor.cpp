@@ -10,10 +10,20 @@ namespace
     }
 }
 
+PluginProcessor::BusesProperties PluginProcessor::busesForKind()
+{
+    if constexpr (plugin::isMidiEffect)
+        return {};
+    else if constexpr (plugin::isInstrument)
+        return BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+    else
+        return BusesProperties()
+            .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+            .withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+}
+
 PluginProcessor::PluginProcessor()
-    : AudioProcessor (BusesProperties()
-                          .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (busesForKind()),
       state (*this, nullptr, "PARAMETERS", params::createLayout()),
       gainDb (*state.getRawParameterValue (params::gain)),
       bypassed (*state.getRawParameterValue (params::bypass)),
@@ -25,21 +35,70 @@ void PluginProcessor::prepareToPlay (double sampleRate, int)
 {
     gain.reset (sampleRate, 0.02);
     gain.setCurrentAndTargetValue (gainFor (gainDb.load()));
+    synth.setCurrentPlaybackSampleRate (sampleRate);
 }
 
 bool PluginProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
-        && layouts.getMainInputChannelSet() == layouts.getMainOutputChannelSet();
+    if constexpr (plugin::isMidiEffect)
+        return layouts.inputBuses.isEmpty() && layouts.outputBuses.isEmpty();
+    else if constexpr (plugin::isInstrument)
+        return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    else
+        return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo()
+            && layouts.getMainInputChannelSet() == layouts.getMainOutputChannelSet();
 }
 
-void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void PluginProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+
+    if constexpr (plugin::isMidiEffect)
+    {
+        buffer.clear();
+        processMidi (midi);
+        return;
+    }
 
     for (auto channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
         buffer.clear (channel, 0, buffer.getNumSamples());
 
+    if constexpr (plugin::isInstrument)
+    {
+        // Render even when bypassed, so the voices follow note-ons and offs.
+        synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
+
+        if (bypassed.load() >= 0.5f)
+            buffer.clear();
+    }
+
+    processAudio (buffer);
+}
+
+void PluginProcessor::processMidi (juce::MidiBuffer& midi)
+{
+    if (bypassed.load() >= 0.5f)
+        return;
+
+    // Velocity 0 would turn a note-on into a note-off, so the lowest is 1.
+    const auto scale = gainFor (gainDb.load());
+    juce::MidiBuffer scaled;
+
+    for (const auto metadata : midi)
+    {
+        auto message = metadata.getMessage();
+
+        if (message.isNoteOn())
+            message.setVelocity (juce::jlimit (1.0f / 127.0f, 1.0f, message.getFloatVelocity() * scale));
+
+        scaled.addEvent (message, metadata.samplePosition);
+    }
+
+    midi.swapWith (scaled);
+}
+
+void PluginProcessor::processAudio (juce::AudioBuffer<float>& buffer)
+{
     const auto numSamples = buffer.getNumSamples();
     gain.setTargetValue (gainFor (gainDb.load()));
 

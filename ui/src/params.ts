@@ -201,7 +201,12 @@ function bindChoice(element: HTMLElement, info: ParameterInfo): void {
 
   const state = getComboBoxState(info.id)
   element.replaceChildren(
-    ...(info.choices ?? []).map((choice, index) => new Option(choice, String(index))),
+    ...(info.choices ?? []).map((choice, index) => {
+      const option = document.createElement('option')
+      option.value = String(index)
+      option.textContent = choice
+      return option
+    }),
   )
 
   const show = () => { element.value = String(state.getChoiceIndex()) }

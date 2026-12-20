@@ -2,11 +2,26 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PeakMeter.h"
+#include "SineSynth.h"
 
 //==============================================================================
-// The example effect: stereo gain, with a choice of stereo, mono or swapped
-// channels, and a bypass. Replace processBlock with your own processing.
+// The example plugin. PLUGIN_KIND in CMakeLists.txt picks what it is, through
+// JUCE's JucePlugin_IsSynth and JucePlugin_IsMidiEffect macros:
+//
+//   effect       stereo gain, with stereo, mono or swapped channels
+//   instrument   a sine synth, then the same gain and channels
+//   midi-effect  passes MIDI through, scaling note velocities by the gain
+//
+// Bypass passes an effect's audio and a MIDI effect's MIDI through unchanged,
+// and silences an instrument. Replace processBlock with your own processing.
 //==============================================================================
+namespace plugin
+{
+    inline constexpr bool isInstrument = JucePlugin_IsSynth != 0;
+    inline constexpr bool isMidiEffect = JucePlugin_IsMidiEffect != 0;
+    inline constexpr bool isEffect = ! isInstrument && ! isMidiEffect;
+}
+
 class PluginProcessor : public juce::AudioProcessor
 {
 public:
@@ -22,10 +37,10 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return JucePlugin_Name; }
-    bool acceptsMidi() const override { return false; }
-    bool producesMidi() const override { return false; }
-    bool isMidiEffect() const override { return false; }
-    double getTailLengthSeconds() const override { return 0.0; }
+    bool acceptsMidi() const override { return JucePlugin_WantsMidiInput != 0; }
+    bool producesMidi() const override { return JucePlugin_ProducesMidiOutput != 0; }
+    bool isMidiEffect() const override { return plugin::isMidiEffect; }
+    double getTailLengthSeconds() const override { return plugin::isInstrument ? plugin::SineSynth::releaseSeconds : 0.0; }
 
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
@@ -43,6 +58,10 @@ public:
     plugin::PeakMeter& getOutputMeter() noexcept { return outputMeter; }
 
 private:
+    static BusesProperties busesForKind();
+    void processAudio (juce::AudioBuffer<float>&);
+    void processMidi (juce::MidiBuffer&);
+
     juce::AudioProcessorValueTreeState state;
 
     std::atomic<float>& gainDb;
@@ -53,6 +72,9 @@ private:
     juce::SmoothedValue<float> gain;
 
     plugin::PeakMeter outputMeter;
+
+    // Used only when the plugin is an instrument.
+    plugin::SineSynth synth;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PluginProcessor)
 };

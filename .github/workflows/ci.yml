@@ -65,6 +65,11 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm typecheck
           pnpm lint
+          pnpm test
+
+      - name: Check the agent docs
+        if: runner.os == 'macOS'
+        run: python3 scripts/check-docs.py
 
       - name: Configure
         shell: bash

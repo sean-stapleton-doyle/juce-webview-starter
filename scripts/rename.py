@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Turn this template into your own plugin.
 
-Rewrites the identity block at the top of CMakeLists.txt, the page's title
+Rewrites the identity block at the top of CMakeLists.txt (including the
+plugin kind: effect, instrument or midi-effect), the page's title
 and heading (ui/index.html) and the page package's name (ui/package.json).
 The C++ classes (PluginProcessor, PluginEditor) and the webview namespace
 are generic, so they stay as they are.
 
     scripts/rename.py "Tape Wobble" --company "Acme Audio" \\
-        --bundle-id com.acmeaudio.tapewobble --manufacturer Acme --code Tpw1
+        --bundle-id com.acmeaudio.tapewobble --manufacturer Acme --code Tpw1 \\
+        --kind effect
 
 Run it on a clean git tree, so `git diff` shows what changed.
 """
@@ -78,6 +80,12 @@ def main() -> None:
     parser.add_argument("--bundle-id", required=True, help="reverse-DNS, such as com.acmeaudio.tapewobble")
     parser.add_argument("--manufacturer", required=True, help="your 4-character manufacturer code, such as Acme")
     parser.add_argument("--code", required=True, help="the plugin's 4-character code, such as Tpw1")
+    parser.add_argument(
+        "--kind",
+        choices=["effect", "instrument", "midi-effect"],
+        default="effect",
+        help="effect: audio in and out; instrument: MIDI in, audio out; midi-effect: MIDI in and out (default: effect)",
+    )
     parser.add_argument("--target", help="the CMake target (default: the product name without spaces)")
     parser.add_argument("--force", action="store_true", help="run even if the git tree has changes")
     args = parser.parse_args()
@@ -97,6 +105,7 @@ def main() -> None:
         ("PLUGIN_BUNDLE_ID", args.bundle_id),
         ("PLUGIN_MANUFACTURER_CODE", args.manufacturer),
         ("PLUGIN_CODE", args.code),
+        ("PLUGIN_KIND", args.kind),
     ):
         text = set_cmake(text, variable, value)
     cmake.write_text(text)
@@ -115,7 +124,7 @@ def main() -> None:
     package["name"] = re.sub(r"[^a-z0-9]+", "-", args.product.lower()).strip("-") + "-ui"
     package_file.write_text(json.dumps(package, indent=2) + "\n")
 
-    print(f'Renamed to "{args.product}" (target {args.target}, {args.bundle_id}, {args.manufacturer}/{args.code}).')
+    print(f'Renamed to "{args.product}", a {args.kind} (target {args.target}, {args.bundle_id}, {args.manufacturer}/{args.code}).')
     print("Next: delete build/ and configure again, since the target name changed.")
     print("The README still describes the template: rewrite it for your plugin.")
 

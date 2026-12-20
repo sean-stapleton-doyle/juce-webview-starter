@@ -1,55 +1,22 @@
-#include "../Source/PluginProcessor.h"
-#include "../Source/Parameters.h"
+#include "Harness.h"
 
+// Render tests for the effect kind (PLUGIN_KIND effect), and the checks that
+// hold for every kind. InstrumentTests.cpp and MidiEffectTests.cpp cover the
+// others; each file registers only the tests for the kind being built.
+
+using test::blockSize;
+using test::Harness;
+
+#if ! JucePlugin_IsSynth && ! JucePlugin_IsMidiEffect
 namespace
 {
-    constexpr double sampleRate = 48000.0;
-    constexpr int blockSize = 512;
-
-    // Long enough for the 20 ms gain ramp to finish.
-    constexpr int settleBlocks = 4;
-
-    struct Harness
-    {
-        PluginProcessor processor;
-
-        Harness()
-        {
-            processor.setPlayConfigDetails (2, 2, sampleRate, blockSize);
-            processor.prepareToPlay (sampleRate, blockSize);
-        }
-
-        void set (const char* id, float value)
-        {
-            auto* parameter = processor.getState().getParameter (id);
-            parameter->setValueNotifyingHost (parameter->convertTo0to1 (value));
-        }
-
-        // Feeds constant left/right values for a few blocks and returns the
-        // last block, after any gain ramp has finished.
-        juce::AudioBuffer<float> render (float left, float right)
-        {
-            juce::AudioBuffer<float> buffer (2, blockSize);
-            juce::MidiBuffer midi;
-
-            for (int block = 0; block < settleBlocks; ++block)
-            {
-                juce::FloatVectorOperations::fill (buffer.getWritePointer (0), left, blockSize);
-                juce::FloatVectorOperations::fill (buffer.getWritePointer (1), right, blockSize);
-                processor.processBlock (buffer, midi);
-            }
-
-            return buffer;
-        }
-    };
-
     bool near (float a, float b) { return std::abs (a - b) < 1.0e-4f; }
 }
 
-class RenderTests : public juce::UnitTest
+class EffectTests : public juce::UnitTest
 {
 public:
-    RenderTests() : UnitTest ("Render", "render") {}
+    EffectTests() : UnitTest ("Render: effect", "render") {}
 
     void runTest() override
     {
@@ -109,8 +76,6 @@ public:
             expectEquals (out.getSample (1, 0), -0.25f);
             expectEquals (out.getSample (0, blockSize - 1), 0.5f);
             expectEquals (out.getSample (1, blockSize - 1), -0.25f);
-            expect (h.processor.getBypassParameter() == h.processor.getState().getParameter (params::bypass),
-                    "the host's bypass is the bypass parameter");
         }
 
         beginTest ("the meter reports the output peak, then clears");
@@ -123,6 +88,25 @@ public:
             expectWithinAbsoluteError (meter.take (0), 0.5f, 1.0e-3f);
             expectWithinAbsoluteError (meter.take (1), 0.25f, 1.0e-3f);
             expectEquals (meter.take (0), 0.0f);
+        }
+
+    }
+};
+
+static EffectTests effectTests;
+#endif
+
+class CommonTests : public juce::UnitTest
+{
+public:
+    CommonTests() : UnitTest ("Render: every kind", "render") {}
+
+    void runTest() override
+    {
+        beginTest ("the host's bypass is the bypass parameter");
+        {
+            Harness h;
+            expect (h.processor.getBypassParameter() == h.processor.getState().getParameter (params::bypass));
         }
 
         beginTest ("the state saves and restores every parameter");
@@ -145,4 +129,4 @@ public:
     }
 };
 
-static RenderTests renderTests;
+static CommonTests commonTests;

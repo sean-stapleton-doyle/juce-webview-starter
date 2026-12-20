@@ -4,7 +4,9 @@ A template for a JUCE 8 audio plugin whose editor is a web page. It builds a
 VST3, an AU and a Standalone app, embeds the page in the plugin, and binds
 every parameter to the page without any code per parameter.
 
-The example plugin is a small stereo effect with one parameter of each kind:
+The example plugin is a small stereo effect, and it can also be built as an
+instrument or a MIDI effect (see [Plugin kinds](#plugin-kinds)). It has one
+parameter of each type:
 
 | Parameter | Type | Page control |
 |---|---|---|
@@ -13,6 +15,11 @@ The example plugin is a small stereo effect with one parameter of each kind:
 | `channels` | choice: Stereo, Mono, Swap | a menu |
 
 The editor also sends the output level to the page, which draws it as a meter.
+
+If you work with a coding agent, point it at `AGENTS.md`. It lists the
+commands, the rules and what counts as done, and links to detail in
+`docs/agents/`, including a first-run checklist for setting up a new plugin.
+`CLAUDE.md` imports it for Claude Code.
 
 ## Requirements
 
@@ -45,11 +52,13 @@ build installs the plugins into your user plug-in folders. To skip that, add
 
    ```sh
    scripts/rename.py "Tape Wobble" --company "Acme Audio" \
-       --bundle-id com.acmeaudio.tapewobble --manufacturer Acme --code Tpw1
+       --bundle-id com.acmeaudio.tapewobble --manufacturer Acme --code Tpw1 \
+       --kind effect
    ```
 
-   The script rewrites the identity block at the top of `CMakeLists.txt`, the
-   page's title and heading, and the page package's name. It refuses to run
+   The script rewrites the identity block at the top of `CMakeLists.txt`
+   (including the plugin kind), the page's title and heading, and the page
+   package's name. It refuses to run
    on a git tree with uncommitted changes, so `git diff` shows exactly what it
    changed.
 3. Delete `build/` and build again, because the CMake target's name changed.
@@ -59,6 +68,21 @@ The manufacturer code is four characters: an upper-case letter, then
 lower-case letters or digits. The plugin code is four letters or digits with
 exactly one upper-case letter. Both must stay the same once you release the
 plugin, or hosts treat it as a different plugin.
+
+## Plugin kinds
+
+`PLUGIN_KIND` in the identity block of `CMakeLists.txt` sets what the plugin
+is. JUCE's flags and the plugin's audio inputs and outputs follow from it,
+and the processor adapts at compile time, so changing the kind needs no code
+changes.
+
+| Kind | Audio | MIDI | The example |
+|---|---|---|---|
+| `effect` | stereo in and out | none | gain, with stereo, mono or swapped channels |
+| `instrument` | stereo out | in | an 8-voice sine synth, then the same gain and channels |
+| `midi-effect` | none | in and out | scales note velocities by the gain |
+
+Set it with `scripts/rename.py --kind`, or edit the line and delete `build/`.
 
 ## Add a parameter
 
@@ -149,12 +173,17 @@ aren't connected, because there is no plugin behind it.
 
 | Command | What it checks |
 |---|---|
-| `ctest --test-dir build` | `render`: gain, bypass, mono, swap, the meter, and saving and restoring state. `bindings`: every parameter has the right relay and attachment, and `getParameterInfo` describes it. `resources`: every file in `ui/dist` is served unchanged with its MIME type, and nothing else is. |
+| `ctest --test-dir build` | `render`: the processing for the kind being built (for an effect: gain, bypass, mono, swap and the meter), and saving and restoring state. `bindings`: every parameter has the right relay and attachment, and `getParameterInfo` describes it. `resources`: every file in `ui/dist` is served unchanged with its MIME type, and nothing else is. |
+| `pnpm test`, in `ui/` | The page against a stand-in JUCE backend: initial values, what each control sends, the meter, and the notice without a plugin. |
 | `pnpm typecheck` and `pnpm lint`, in `ui/` | The page's types, and ESLint with typescript-eslint's strict rules. |
-| `scripts/test-rename.sh` | Renames a copy of the template, builds it and runs its tests. |
+| `scripts/test-rename.sh` | For each kind, renames a copy of the template, builds it and runs its tests. |
+| `python3 scripts/check-docs.py` | Every file, script and C++ name the agent docs mention exists. |
+
+`docs/agents/testing.md` describes each test.
 
 The GitHub Actions workflow in `.github/workflows/ci.yml` runs the build and
-the tests on macOS and Windows, and runs `scripts/test-rename.sh` on macOS.
+all the tests on macOS and Windows, and runs `scripts/test-rename.sh` and the
+docs check on macOS.
 
 ## Licence
 

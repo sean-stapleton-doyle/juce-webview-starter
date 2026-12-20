@@ -1,15 +1,31 @@
 #!/usr/bin/env bash
-# Checks that the template still builds after scripts/rename.py: copies the
-# working tree to a temporary folder, renames it, builds it and runs its
-# tests. The copy doesn't install its plugins (COPY_PLUGINS=OFF).
+# Checks that the template still builds after scripts/rename.py, for each
+# plugin kind: copies the working tree to a temporary folder, then for each
+# kind renames it, builds it and runs its tests. The copies don't install
+# their plugins (COPY_PLUGINS=OFF).
+#
+#   scripts/test-rename.sh                 every kind
+#   scripts/test-rename.sh instrument      one kind
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+kinds=("$@")
+[ ${#kinds[@]} -eq 0 ] && kinds=(effect instrument midi-effect)
+
 # Share JUCE with the original checkout rather than cloning it again.
 export CPM_SOURCE_CACHE="${CPM_SOURCE_CACHE:-$root/.cpm}"
+
+# Use the first ninja on PATH that runs (a broken wrapper can come first).
+generator=()
+while IFS= read -r candidate; do
+    if "$candidate" --version >/dev/null 2>&1; then
+        generator=(-G Ninja "-DCMAKE_MAKE_PROGRAM=$candidate")
+        break
+    fi
+done < <(type -ap ninja)
 
 echo "== copying the template to $work"
 cd "$root"
@@ -22,31 +38,37 @@ git init -q
 git add -A
 git -c user.name=test -c user.email=test@example.invalid commit -q -m template
 
-echo "== renaming"
-python3 scripts/rename.py "Rename Check" --company "Check Company" \
-    --bundle-id com.example.renamecheck --manufacturer Rchk --code Rnc1
+# The AU type JUCE gives each kind.
+au_type() {
+    case "$1" in
+        effect) echo aufx ;;
+        instrument) echo aumu ;;
+        midi-effect) echo aumi ;;
+    esac
+}
 
-grep -q 'set(PLUGIN_TARGET            "RenameCheck")' CMakeLists.txt
-grep -q '<title>Rename Check</title>' ui/index.html
+for kind in "${kinds[@]}"; do
+    echo "== $kind: renaming"
+    git checkout -q -- .
+    python3 scripts/rename.py "Rename Check" --company "Check Company" \
+        --bundle-id com.example.renamecheck --manufacturer Rchk --code Rnc1 --kind "$kind"
 
-echo "== building"
-# Use the first ninja on PATH that runs (a broken wrapper can come first).
-generator=()
-while IFS= read -r candidate; do
-    if "$candidate" --version >/dev/null 2>&1; then
-        generator=(-G Ninja "-DCMAKE_MAKE_PROGRAM=$candidate")
-        break
+    grep -q 'set(PLUGIN_TARGET            "RenameCheck")' CMakeLists.txt
+    grep -q "set(PLUGIN_KIND              \"$kind\")" CMakeLists.txt
+    grep -q '<title>Rename Check</title>' ui/index.html
+
+    echo "== $kind: building"
+    cmake -S . -B "build-$kind" "${generator[@]}" -DCOPY_PLUGINS=OFF -DCMAKE_BUILD_TYPE=Debug
+    cmake --build "build-$kind" --parallel
+
+    echo "== $kind: testing"
+    ctest --test-dir "build-$kind" --output-on-failure --no-tests=error
+
+    if [ "$(uname)" = Darwin ]; then
+        artefacts="build-$kind/RenameCheck_artefacts/Debug"
+        grep -q 'com.example.renamecheck' "$artefacts/VST3/Rename Check.vst3/Contents/Info.plist"
+        grep -q "<string>$(au_type "$kind")</string>" "$artefacts/AU/Rename Check.component/Contents/Info.plist"
     fi
-done < <(type -ap ninja)
-cmake -S . -B build "${generator[@]}" -DCOPY_PLUGINS=OFF -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel
+done
 
-echo "== testing"
-ctest --test-dir build --output-on-failure --no-tests=error
-
-plist="build/RenameCheck_artefacts/Debug/VST3/Rename Check.vst3/Contents/Info.plist"
-if [ "$(uname)" = Darwin ]; then
-    grep -q 'com.example.renamecheck' "$plist"
-fi
-
-echo "== rename check passed"
+echo "== rename check passed for $(IFS=,; echo "${kinds[*]}" | sed 's/,/, /g')"

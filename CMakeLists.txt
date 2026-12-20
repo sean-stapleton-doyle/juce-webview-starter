@@ -5,6 +5,7 @@ cmake_minimum_required(VERSION 3.22)
 # hand if you prefer. PLUGIN_TARGET is the CMake target and must not contain
 # spaces. The manufacturer code needs at least one upper-case letter, and the
 # plugin code must be unique within your company: both are four characters.
+# PLUGIN_KIND is effect, instrument or midi-effect (see below).
 # ---------------------------------------------------------------------------
 set(PLUGIN_TARGET            "WebViewStarter")
 set(PLUGIN_PRODUCT_NAME      "WebView Starter")
@@ -13,6 +14,7 @@ set(PLUGIN_BUNDLE_ID         "com.example.webviewstarter")
 set(PLUGIN_MANUFACTURER_CODE "Exmp")
 set(PLUGIN_CODE              "Wvs1")
 set(PLUGIN_VERSION           "0.1.0")
+set(PLUGIN_KIND              "effect")
 
 project(${PLUGIN_TARGET} VERSION ${PLUGIN_VERSION} LANGUAGES C CXX)
 
@@ -98,6 +100,36 @@ juce_add_binary_data(WebAssets SOURCES ${UI_DIST_FILES})
 add_dependencies(WebAssets ui)
 
 # ---------------------------------------------------------------------------
+# The plugin kind sets JUCE's flags. The C++ reads them through JUCE's
+# JucePlugin_IsSynth and JucePlugin_IsMidiEffect macros, so changing the kind
+# needs no code changes (see Source/PluginProcessor.cpp):
+#
+#   effect       stereo in and out; processes audio
+#   instrument   stereo out, MIDI in; plays notes
+#   midi-effect  no audio, MIDI in and out; changes MIDI
+# ---------------------------------------------------------------------------
+if(PLUGIN_KIND STREQUAL "effect")
+    set(KIND_IS_SYNTH FALSE)
+    set(KIND_MIDI_IN FALSE)
+    set(KIND_MIDI_OUT FALSE)
+    set(KIND_IS_MIDI_EFFECT FALSE)
+elseif(PLUGIN_KIND STREQUAL "instrument")
+    set(KIND_IS_SYNTH TRUE)
+    set(KIND_MIDI_IN TRUE)
+    set(KIND_MIDI_OUT FALSE)
+    set(KIND_IS_MIDI_EFFECT FALSE)
+elseif(PLUGIN_KIND STREQUAL "midi-effect")
+    set(KIND_IS_SYNTH FALSE)
+    set(KIND_MIDI_IN TRUE)
+    set(KIND_MIDI_OUT TRUE)
+    set(KIND_IS_MIDI_EFFECT TRUE)
+else()
+    message(FATAL_ERROR "PLUGIN_KIND is \"${PLUGIN_KIND}\": use effect, instrument or midi-effect")
+endif()
+
+message(STATUS "Plugin: ${PLUGIN_PRODUCT_NAME} (${PLUGIN_KIND})")
+
+# ---------------------------------------------------------------------------
 # The plugin
 # ---------------------------------------------------------------------------
 juce_add_plugin(${PLUGIN_TARGET}
@@ -107,11 +139,10 @@ juce_add_plugin(${PLUGIN_TARGET}
     PLUGIN_MANUFACTURER_CODE    "${PLUGIN_MANUFACTURER_CODE}"
     PLUGIN_CODE                 "${PLUGIN_CODE}"
     FORMATS                     VST3 AU Standalone
-    # An effect. For an instrument, set IS_SYNTH and NEEDS_MIDI_INPUT to TRUE.
-    IS_SYNTH                    FALSE
-    NEEDS_MIDI_INPUT            FALSE
-    NEEDS_MIDI_OUTPUT           FALSE
-    IS_MIDI_EFFECT              FALSE
+    IS_SYNTH                    ${KIND_IS_SYNTH}
+    NEEDS_MIDI_INPUT            ${KIND_MIDI_IN}
+    NEEDS_MIDI_OUTPUT           ${KIND_MIDI_OUT}
+    IS_MIDI_EFFECT              ${KIND_IS_MIDI_EFFECT}
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     COPY_PLUGIN_AFTER_BUILD     ${COPY_PLUGINS}
     NEEDS_WEBVIEW2              TRUE)
@@ -120,6 +151,7 @@ juce_add_plugin(${PLUGIN_TARGET}
 set(PLUGIN_SOURCES
     Source/Parameters.cpp
     Source/PluginProcessor.cpp
+    Source/SineSynth.cpp
     Source/PluginEditor.cpp
     Source/editor/Resources.cpp
     Source/editor/WebBindings.cpp)
@@ -158,6 +190,8 @@ target_sources(PluginTests
     PRIVATE
         tests/Main.cpp
         tests/RenderTests.cpp
+        tests/InstrumentTests.cpp
+        tests/MidiEffectTests.cpp
         tests/BindingTests.cpp
         tests/ResourceTests.cpp)
 
@@ -169,6 +203,11 @@ target_sources(PluginTests PRIVATE ${PLUGIN_SOURCES})
 target_compile_definitions(PluginTests
     PRIVATE
         JucePlugin_Name="${PLUGIN_PRODUCT_NAME}"
+        # The kind macros JUCE gives the plugin target, for the same kind.
+        JucePlugin_IsSynth=$<BOOL:${KIND_IS_SYNTH}>
+        JucePlugin_WantsMidiInput=$<BOOL:${KIND_MIDI_IN}>
+        JucePlugin_ProducesMidiOutput=$<BOOL:${KIND_MIDI_OUT}>
+        JucePlugin_IsMidiEffect=$<BOOL:${KIND_IS_MIDI_EFFECT}>
         JUCE_WEB_BROWSER=1
         JUCE_USE_CURL=0
         UI_DIST_DIR="${UI_DIR}/dist")
