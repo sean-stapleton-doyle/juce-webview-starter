@@ -164,12 +164,18 @@ set(PLUGIN_SOURCES
 
 target_sources(${PLUGIN_TARGET} PRIVATE ${PLUGIN_SOURCES})
 
+# JUCE settings the plugin's code needs. The test app compiles the same code,
+# so it uses this list too: a setting missing there breaks only some platforms
+# (without the WebView2 one, Windows has no resource provider).
+set(PLUGIN_DEFINITIONS
+    JUCE_WEB_BROWSER=1
+    JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
+    JUCE_USE_CURL=0
+    JUCE_VST3_CAN_REPLACE_VST2=0)
+
 target_compile_definitions(${PLUGIN_TARGET}
     PUBLIC
-        JUCE_WEB_BROWSER=1
-        JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING=1
-        JUCE_USE_CURL=0
-        JUCE_VST3_CAN_REPLACE_VST2=0
+        ${PLUGIN_DEFINITIONS}
     PRIVATE
         # Debug builds look for `pnpm dev` (see Source/PluginEditor.cpp).
         $<$<AND:$<CONFIG:Debug>,$<BOOL:${DEV_SERVER}>>:WEBVIEW_DEV_SERVER=1>)
@@ -190,7 +196,9 @@ target_link_libraries(${PLUGIN_TARGET}
 # ---------------------------------------------------------------------------
 enable_testing()
 
-juce_add_console_app(PluginTests PRODUCT_NAME "PluginTests")
+juce_add_console_app(PluginTests
+    PRODUCT_NAME   "PluginTests"
+    NEEDS_WEBVIEW2 TRUE)
 
 target_sources(PluginTests
     PRIVATE
@@ -214,8 +222,7 @@ target_compile_definitions(PluginTests
         JucePlugin_WantsMidiInput=$<BOOL:${KIND_MIDI_IN}>
         JucePlugin_ProducesMidiOutput=$<BOOL:${KIND_MIDI_OUT}>
         JucePlugin_IsMidiEffect=$<BOOL:${KIND_IS_MIDI_EFFECT}>
-        JUCE_WEB_BROWSER=1
-        JUCE_USE_CURL=0
+        ${PLUGIN_DEFINITIONS}
         UI_DIST_DIR="${UI_DIR}/dist")
 
 target_link_libraries(PluginTests

@@ -107,7 +107,11 @@ kind.
 `PluginTests` compiles the plugin's sources itself (`PLUGIN_SOURCES`) and
 links the same JUCE modules. Linking the plugin target instead would pass on
 plugin-only settings, such as `JUCE_STANDALONE_APPLICATION`, that clash with a
-console app's. So add new source files to `PLUGIN_SOURCES`.
+console app's. So add new source files to `PLUGIN_SOURCES`, and JUCE settings
+the code needs (`JUCE_...` definitions) to `PLUGIN_DEFINITIONS`, which both
+targets use. A setting only the plugin has can break the test build on one
+platform alone: without `JUCE_USE_WIN_WEBVIEW2_WITH_STATIC_LINKING`, Windows
+has no `withResourceProvider`.
 
 ## Windows
 
