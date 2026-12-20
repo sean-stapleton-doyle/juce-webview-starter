@@ -43,8 +43,8 @@ public:
             Harness h;
             h.set (params::gain, params::minGainDb);
             const auto out = h.render (0.5f, -0.25f);
-            expectEquals (out.getMagnitude (0, blockSize), 0.0f);
-            expectEquals (out.getMagnitude (1, blockSize), 0.0f);
+            expectEquals (out.getMagnitude (0, 0, blockSize), 0.0f);
+            expectEquals (out.getMagnitude (1, 0, blockSize), 0.0f);
         }
 
         beginTest ("mono sends the average to both sides");
