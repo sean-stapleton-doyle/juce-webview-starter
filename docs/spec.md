@@ -82,7 +82,7 @@ every parameter bound to the page. It is the setup Coast grew, without Coast's s
 
 ## Decisions to confirm
 
-- **Repo:** it lives at `/Users/sean/code/cpp/juce-webview-starter`, local only.
+- **Repo:** `juce-webview-starter`, local at first.
   Creating a GitHub repo, and marking it as a template there, comes after you ask for it.
 - **Licence:** MIT for the template's own code. The README notes that JUCE itself is under
   AGPLv3 or a commercial licence, and that your plugin must follow one of them.
