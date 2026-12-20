@@ -57,7 +57,13 @@ CPMAddPackage(
 # ---------------------------------------------------------------------------
 set(UI_DIR "${CMAKE_CURRENT_SOURCE_DIR}/ui")
 
-find_program(PNPM_EXECUTABLE NAMES pnpm pnpm.cmd REQUIRED)
+# On Windows, pnpm's folder can also hold an extensionless shell script
+# named pnpm, which Windows can't run, so look for the .cmd and .exe first.
+if(WIN32)
+    find_program(PNPM_EXECUTABLE NAMES pnpm.cmd pnpm.exe pnpm REQUIRED)
+else()
+    find_program(PNPM_EXECUTABLE NAMES pnpm REQUIRED)
+endif()
 
 if(NOT EXISTS "${UI_DIR}/dist/index.html")
     message(STATUS "ui/dist is empty: building the page")
