@@ -47,7 +47,11 @@ build installs the plugins into your user plug-in folders. To skip that, add
 
 ## Make your own plugin from the template
 
-1. Copy the template into a new git repo and commit it.
+1. On the template's GitHub page, click **Use this template > Create a new
+   repository**, then clone your new repository. GitHub copies the files
+   without this repo's history.
+
+   Without GitHub, copy the files into a new git repo and commit them.
 2. Run the rename script with your plugin's name and codes:
 
    ```sh
